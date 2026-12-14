@@ -1,3 +1,4 @@
+import { mountRewriteNotes } from './rewrite-notes-panel.js';
 import { PRESET_SETTING_KEYS, listPresets } from '../presets/preset-registry.js';
 import { selectPreset, setPresetOverride } from '../core/settings.js';
 import { createHelperConnectionPanel } from './helper-connection-panel.js';
@@ -101,6 +102,7 @@ function createControl(key, definition, settings, onChange) {
 export function createModularSettingsController({
     settings,
     helperConnections,
+    rewriteNotes,
     save,
     observability,
     providerRouter,
@@ -118,6 +120,7 @@ export function createModularSettingsController({
     let summaryLorePanel = null;
     let profileStatus = null;
     let helperPanel = null;
+    let disposeNotes;
     const controls = new Map();
     const presetButtons = new Map();
 
@@ -307,6 +310,8 @@ export function createModularSettingsController({
         reset.addEventListener('click', () => providerRouter?.resetCircuit?.());
         actions.append(memories, summaryLore, inspect, reset);
         body.append(actions);
+        disposeNotes?.();
+        if (rewriteNotes) disposeNotes = mountRewriteNotes(body, { rewriteNotes, getChatId, eventSource, chatChangedEvent, chatLoadedEvent, logger });
         root.append(header, body);
         container.prepend(root);
         syncUi();
@@ -316,6 +321,8 @@ export function createModularSettingsController({
     }
 
     function uninstall() {
+        disposeNotes?.();
+        disposeNotes = null;
         helperPanel?.dispose();
         helperPanel = null;
         summaryLorePanel?.close?.();

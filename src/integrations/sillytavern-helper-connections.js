@@ -1,3 +1,4 @@
+import { applyZaiThinking } from './zai-thinking.js';
 export const SAVED_HELPER_PROVIDER = 'st-saved';
 
 const CATALOGUE_ONLY = new Set(['claude', 'ai21', 'vertexai', 'perplexity', 'zai', 'minimax']);
@@ -28,7 +29,7 @@ function modelsFrom(items = []) {
 export function createSillyTavernHelperConnections({
     settings, getSettings, getSources, getModelOptions, getActiveModels = () => [],
     getSecretState = () => ({}), secretKeys = {}, getResponseLimit = () => null,
-    createParameters, sendRequest, fetchImpl = globalThis.fetch, getRequestHeaders = () => ({}),
+    createParameters, sendRequest, yaml = JSON, fetchImpl = globalThis.fetch, getRequestHeaders = () => ({}),
 } = {}) {
     const refreshed = new Map();
 
@@ -128,6 +129,7 @@ export function createSillyTavernHelperConnections({
         const messages = structuredClone(request.messages);
         if (request.prefill) messages.push({ role: 'assistant', content: request.prefill });
         const { generate_data: payload } = await createParameters(native, model, 'quiet', messages);
+        applyZaiThinking(payload, native.reasoning_effort, yaml);
         request.signal?.throwIfAborted();
         const { id } = credential(source, native);
         if (id) payload.secret_id = id;

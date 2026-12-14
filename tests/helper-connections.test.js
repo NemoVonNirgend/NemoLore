@@ -191,3 +191,31 @@ test('missing credentials are described without blocking keyless custom endpoint
     assert.match(service.describe('custom').credentials, /No saved credentials/);
     assert.equal((await service.generate({ messages: [] })).text, 'helper output');
 });
+
+test('current and saved helper paths enforce thinking without changing the chat preset', async () => {
+    for (const model of ['glm-5.3', 'glm-5.4', 'glm-5.2']) {
+        const { native, service, settings, calls } = fixture({
+            getSources: () => [{ id: 'zai', label: 'Z.ai' }],
+            createParameters: (s, model) => ({ generate_data: { model, chat_completion_source: s.chat_completion_source, include_reasoning: s.show_thoughts } }),
+        });
+        Object.assign(native, { chat_completion_source: 'zai', zai_model: model, show_thoughts: false });
+        Object.assign(settings, { helperConnectionSource: 'zai', helperConnectionModel: model });
+        await service.generate({ messages: [] });
+        await service.generateCurrent({ messages: [] });
+        assert.deepEqual(calls.map(c => c.payload.include_reasoning), Array(2).fill(model !== 'glm-5.2'));
+        assert.equal(native.show_thoughts, false);
+    }
+});
+
+test('Custom helpers preserve extra fields and Maximum only on official Z.ai endpoints', async () => {
+    for (const host of ['api.z.ai', 'api.z.ai.example']) {
+        const { native, service, calls } = fixture({
+            createParameters: s => ({ generate_data: { model: 'glm-5.4', chat_completion_source: 'custom',
+                custom_url: s.custom_url, custom_include_body: '{"keep":42}' } }),
+        });
+        Object.assign(native, { chat_completion_source: 'custom', custom_model: 'glm-5.4', reasoning_effort: 'max', custom_url: 'https://' + host + '/api/coding/paas/v4' });
+        await service.generateCurrent({ messages: [] });
+        assert.deepEqual(JSON.parse(calls[0].payload.custom_include_body), host === 'api.z.ai'
+            ? { keep: 42, reasoning_effort: 'max', thinking: { type: 'enabled' } } : { keep: 42 });
+    }
+});

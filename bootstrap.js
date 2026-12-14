@@ -1,3 +1,5 @@
+import { yaml } from '../../../../lib.js';
+import { createRewriteNotes } from './src/integrations/rewrite-notes.js';
 import {
     chat_metadata,
     generateRaw,
@@ -183,6 +185,7 @@ const helperConnections = createSillyTavernHelperConnections({
     secretKeys: SECRET_KEYS,
     getResponseLimit: () => document.querySelector('#openai_max_tokens')?.value,
     createParameters: nativeOpenai.createGenerationParameters,
+    yaml,
     sendRequest: (payload, signal) => {
         const service = getContext().ChatCompletionService;
         if (!service?.sendRequest) throw new Error('Update SillyTavern to use saved helper connections.');
@@ -422,7 +425,12 @@ const observability = createObservabilityService({
     logger,
     historyLimit: settings.observabilityHistoryLimit,
 });
+const rewriteNotes = createRewriteNotes({
+    getChatId: getCurrentChatId, getMetadata: () => chat_metadata, saveMetadata,
+    store: preferenceStore, management: preferenceManagement,
+});
 const settingsController = createModularSettingsController({
+    rewriteNotes,
     settings,
     helperConnections,
     save: persistSettings,
@@ -456,6 +464,7 @@ const notifications = createNotificationCenter({ logger });
 const popups = createPopupCoordinator({ state, logger });
 
 const publicApi = Object.freeze({
+    rewriteNotes,
     logger,
     settings,
     state,

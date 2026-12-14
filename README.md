@@ -125,3 +125,9 @@ Release candidate 1.4.0-rc.1 was exercised against SillyTavern staging 1.18.0 at
 - **Two automatic systems appear active:** disable duplicate extension copies. NemoLore coordinates with supported NemoTavern host APIs, but cannot arbitrate unrelated forks that do not expose ownership state.
 
 More detail is available in [Troubleshooting](docs/TROUBLESHOOTING.md), [Configuration](docs/CONFIGURATION.md), [Management](docs/MANAGEMENT.md), and [Architecture](docs/ARCHITECTURE.md).
+
+### Rewrite notes and Z.ai helpers
+
+Nemo Rewrite 0.1.2 can opt in to sharing future edit notes. Open **NemoLore Story Profile → Rewrite notes** to review or remove them. Up to 50 notes of 2,000 characters each are saved in chat metadata and may accompany chat exports. Notes stay out of prompts unless you choose **Approve for all chats** and enable reviewed preference injection. Approval saves a separate global preference with edit evidence. **Disable preference** stops its injection across chats. Removing a chat note leaves that separate copy intact. Disabling sharing stops future copies. Rewrite maintains its own separate local history.
+
+Current and saved SillyTavern connections enable thinking for GLM-5.3 and GLM-5.4. For Low, High or Maximum effort use the official Z.ai Custom endpoint and SillyTavern's Reasoning Effort setting. Native Z.ai uses provider defaults.
