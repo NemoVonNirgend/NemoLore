@@ -20,6 +20,8 @@ export function createContextPackage(result) {
 
     return Object.freeze({
         text: result.selected.map(entry => entry.content).join('\n\n'),
+        chatId: result.chatId,
+        recall: result.recall,
         byPosition: Object.freeze(byPosition),
         messages: Object.freeze(messages),
         selected: result.selected,

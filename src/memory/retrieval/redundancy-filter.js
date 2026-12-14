@@ -24,6 +24,7 @@ export function createRedundancyFilter({ threshold = 0.82 } = {}) {
             const duplicateOf = accepted.find(existing => {
                 const sameStructuredFact = candidate.record.type === 'atomic'
                     && existing.record.type === 'atomic'
+                    && ['subject', 'predicate', 'object'].every(key => normalize(candidate.record.data?.[key]))
                     && normalize(candidate.record.data?.subject) === normalize(existing.record.data?.subject)
                     && normalize(candidate.record.data?.predicate) === normalize(existing.record.data?.predicate)
                     && normalize(candidate.record.data?.object) === normalize(existing.record.data?.object);

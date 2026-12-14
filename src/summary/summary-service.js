@@ -32,6 +32,15 @@ export function createSummaryService({ generation, store, settings, logger, getA
         if (!shouldCommit()) return { skipped: true, reason: 'chat-changed', generation: result };
 
         const text = String(result.text ?? result).trim();
+        // Only extend a prefix when the prompt actually carried its previous summary.
+        const inherited = previous && (payload.previousSummary ?? previous.text) === previous.text
+            ? previous.metadata?.coveredThrough : null;
+        let coveredThrough = Number.isInteger(inherited) ? inherited : -1;
+        for (const message of messages) {
+            if (message.index === coveredThrough + 1 && String(message.text ?? message.mes ?? '').trim()) {
+                coveredThrough++;
+            }
+        }
         const record = await store.save(chatId, {
             text,
             sourceMessageIds: messages.map(message => message.id ?? message.messageId).filter(Boolean),
@@ -40,6 +49,7 @@ export function createSummaryService({ generation, store, settings, logger, getA
             metadata: {
                 ...(previous?.metadata ?? {}),
                 ...(payload.metadata ?? {}),
+                coveredThrough,
                 engine: 'modular',
                 provider: result.provider ?? payload.provider ?? null,
                 inputMessageCount: messages.length,

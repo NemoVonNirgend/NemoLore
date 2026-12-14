@@ -89,3 +89,14 @@ test('retrieval blends semantic similarity into deterministic ranking', async ()
     assert.equal(result.semanticMatchCount, 1);
     assert.equal(result.selected[0].components.semantic, 1.9);
 });
+
+test('plain facts remain distinct and headings, titles and separators count against the budget', () => {
+    const candidates = ['Rome', 'Berlin', 'Madrid'].map(content => ({
+        record: { id: content, type: 'atomic', content, title: 'Home city' },
+    }));
+    assert.equal(createRedundancyFilter().filter(candidates).accepted.length, 3);
+    const allocation = createTokenBudget().allocate(candidates, { maxTokens: 19 });
+    const rendered = createContextComposer().compose(allocation.selected).text;
+    assert.equal(allocation.usedTokens, Math.ceil(rendered.length / 4));
+    assert.ok(allocation.selected.length > 0 && allocation.omitted.length > 0);
+});

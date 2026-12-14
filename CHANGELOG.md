@@ -2,6 +2,18 @@
 
 All notable changes to NemoLore are documented here.
 
+## 1.4.0-rc.8 · 2026-12-14
+
+- Added expandable memory explanations to the inspector with ranking signals, source messages, omissions and summary coverage.
+- Protected chat switches and overlapping prompt refreshes. History stays visible if the selected summary cannot account for it.
+- Validated memory links before edits and serialized metadata saves with separate acknowledgements.
+- Counted formatted memory text, reserved space for higher-priority context and kept unrelated plain-text facts distinct.
+- Removed chat payloads from completed chat jobs and inspector events.
+
+## 1.4.0-rc.7 · 2026-12-14
+
+Limit full helper history to 128 completed jobs while retaining up to 2,048 older replay records. Saved memories are unaffected.
+
 ## 1.4.0-rc.5 - 2026-11-02
 
 ### Fixed

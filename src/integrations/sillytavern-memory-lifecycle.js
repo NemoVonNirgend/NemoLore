@@ -17,7 +17,7 @@ export function createSillyTavernMemoryLifecycle({
 
     function staleResult(nextChatId) {
         const activeChatId = getChatId?.();
-        if (activeChatId == null || String(activeChatId) === nextChatId) return null;
+        if (!getChatId || (activeChatId != null && String(activeChatId) === nextChatId)) return null;
         return {
             loaded: 0,
             migrated: 0,
@@ -29,19 +29,29 @@ export function createSillyTavernMemoryLifecycle({
     }
 
     async function activateNow(chatId, { force = false } = {}) {
-        const nextChatId = chatId ? String(chatId) : null;
-        if (!nextChatId) return { loaded: 0, migrated: 0, skipped: true };
+        const nextChatId = chatId == null ? null : String(chatId);
+        if (!nextChatId) {
+            if (getChatId?.() == null) {
+                await persistence.flush();
+                persistence.stop?.({ deactivate: true });
+                currentChatId = null;
+            }
+            return { loaded: 0, migrated: 0, skipped: true };
+        }
         let stale = staleResult(nextChatId);
         if (stale) return stale;
-        if (currentChatId === nextChatId && !force) {
+        const owner = 'activeChatId' in persistence ? persistence.activeChatId : currentChatId;
+        if (currentChatId === nextChatId && owner === nextChatId && !force) {
             return { loaded: 0, migrated: 0, skipped: true, reason: 'already-active' };
         }
-        if (currentChatId && currentChatId !== nextChatId) {
+        if (owner && owner === nextChatId) await persistence.drain?.();
+        if (owner && owner !== nextChatId) {
             try { await persistence.flush(); } catch (error) { logger?.error('Unable to flush previous chat memory.', error); }
         }
 
         stale = staleResult(nextChatId);
         if (stale) return stale;
+        currentChatId = null;
         const loaded = persistence.start(nextChatId);
         const migration = await migrator?.migrate(nextChatId) ?? { migrated: 0 };
         stale = staleResult(nextChatId);
@@ -99,7 +109,8 @@ export function createSillyTavernMemoryLifecycle({
             eventSource.removeListener?.(chatLoadedEvent, onChatLoaded);
             eventSource.off?.(chatLoadedEvent, onChatLoaded);
         }
-        persistence.stop?.();
+        persistence.stop?.({ deactivate: true });
+        currentChatId = null;
         installed = false;
         return true;
     }

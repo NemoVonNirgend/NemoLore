@@ -914,3 +914,44 @@ body:not(.dark) .nemolore-summary-textarea {
 .nemolore-helper-connection [hidden] {
     display: none !important;
 }
+
+/* Inspector is mounted directly on the document body, outside the settings drawer. */
+.nemolore-inspector-panel {
+    position: fixed;
+    inset: 5dvh max(12px, 3vw) auto auto;
+    z-index: 10001;
+    width: min(34rem, calc(100vw - 24px));
+    max-height: 90dvh;
+    overflow: auto;
+    overscroll-behavior: contain;
+    overflow-wrap: anywhere;
+    box-sizing: border-box;
+    padding: 0 1rem 1rem;
+    color: var(--SmartThemeBodyColor, #eee);
+    background: var(--SmartThemeBlurTintColor, #20232a);
+    backdrop-filter: blur(20px);
+    border: 1px solid var(--SmartThemeBorderColor, #555);
+    border-radius: 12px;
+    box-shadow: 0 12px 44px #0006;
+}
+.nemolore-inspector-header {
+    display: flex;
+    gap: .6rem;
+    align-items: center;
+    justify-content: space-between;
+    padding-block: .7rem;
+}
+.nemolore-inspector-header h2 { margin: 0 auto 0 0; font-size: 1.15em; }
+.nemolore-inspector-header button { width: auto; }
+.nemolore-inspector-overview { display: grid; grid-template-columns: 34% 1fr; gap: .4rem .75rem; }
+.nemolore-inspector-overview dd { margin: 0; }
+.nemolore-inspector-overview dt, .nemolore-ranking { opacity: .8; }
+.nemolore-inspector-section { margin-top: 1rem; }
+.nemolore-inspector-section h3 { font-size: 1.05em; margin-bottom: .5rem; }
+.nemolore-inspector-section p { margin: .45rem 0; }
+.nemolore-recall { padding: .65rem 0; border-top: 1px solid var(--SmartThemeBorderColor, #555); }
+.nemolore-recall summary { cursor: pointer; }
+.nemolore-recall summary span { font-size: .86em; font-weight: 600; margin-right: .3em; }
+.nemolore-included { color: var(--SmartThemeQuoteColor, #9ae4c0); }
+.nemolore-inspector-omitted { font-style: italic; }
+.nemolore-ranking, .nemolore-sources { font-size: .9em; line-height: 1.45; }

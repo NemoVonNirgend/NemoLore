@@ -142,3 +142,22 @@ test('reads concurrency dynamically after a profile change', () => {
     concurrency = 3;
     assert.equal(runtime.inspect().concurrency, 3);
 });
+
+test('old results are released but recent replay keys survive until their source changes', async () => {
+    const registry = createHelperAgentRegistry();
+    registry.register('work', { async run() { return 'large result'; } });
+    const runtime = createHelperAgentRuntime({ registry, historyLimit: 1, replayLimit: 2, concurrency: 1 });
+    const request = index => ({ agent: 'work', dedupeKey: String(index), metadata: { trigger: 'post-reply' },
+        payload: { chatId: 'a', context: { assistantIndex: index }, input: 'private' } });
+    const batch = runtime.enqueueMany([1, 2, 3, 4].map(request));
+    await tick();
+    assert.equal(runtime.list().length, 1);
+    assert.equal(runtime.get(batch[1].id), null);
+    const previous = runtime.enqueue(request(2));
+    assert.equal(previous.id, batch[1].id);
+    assert.equal(previous.payload.input, undefined);
+    assert.equal(previous.result, undefined);
+    assert.deepEqual(runtime.invalidate(job => job.payload.context.assistantIndex === 2), [batch[1].id]);
+    assert.notEqual(runtime.enqueue(request(2)).id, batch[1].id);
+    assert.notEqual(runtime.enqueue(request(1)).id, batch[0].id);
+});

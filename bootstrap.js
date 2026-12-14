@@ -298,6 +298,8 @@ const contextContributors = Object.freeze({
     }),
     memory: createMemoryContextContributor({
         retrieval: memoryRetriever,
+        sourceLedger,
+        lifecycle: memoryLifecycle,
         persistence: memoryPersistence,
         settings,
         ownership,
@@ -313,11 +315,16 @@ const contextContributors = Object.freeze({
 contextRegistry.register('summary', contextContributors.summary);
 contextRegistry.register('memory', contextContributors.memory);
 contextRegistry.register('preferences', contextContributors.preferences);
-const contextInjector = createContextInjector({ registry: contextRegistry, logger });
+const contextInjector = createContextInjector({
+    registry: contextRegistry,
+    countTokens: text => getContext()?.getTokenCountAsync?.(text),
+    logger,
+});
 
 const extensionPromptAdapter = createSillyTavernExtensionPromptAdapter({ resolveContext: getContext, logger });
 const contextBridge = createSillyTavernContextBridge({
     injector: contextInjector,
+    getChatId: getCurrentChatId,
     promptAdapter: extensionPromptAdapter,
     slotConfig: {
         [CONTEXT_POSITIONS.BEFORE_SYSTEM]: { position: extension_prompt_types.BEFORE_PROMPT, depth: 0, scan: false, role: extension_prompt_roles.SYSTEM },
@@ -558,6 +565,7 @@ try {
 
     const modularExclusionInterceptor = createSillyTavernContextExclusionInterceptor({
         policy: contextExclusion,
+        contextBridge,
         summaryStore,
         getChatId: getCurrentChatId,
         getContext,
@@ -567,6 +575,9 @@ try {
     logger.info('Replaced the retired legacy interceptor with modular context orchestration.');
 
     semanticMemoryIndex.start();
+    eventSource.on(event_types.CHAT_CHANGED, contextBridge.clear);
+    eventSource.on(event_types.CHAT_CHANGED, observability.closePanel);
+    if (event_types.CHAT_LOADED) eventSource.on(event_types.CHAT_LOADED, contextBridge.clear);
     memoryLifecycle.install();
     postReplyListener.install();
     chatHighlighting.install();

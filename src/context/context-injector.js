@@ -6,12 +6,16 @@ function normalizeOutput(value) {
     return (Array.isArray(value) ? value : [value]).map(createContextContribution);
 }
 
-export function createContextInjector({ registry, logger } = {}) {
+export function createContextInjector({ registry, countTokens, logger } = {}) {
     if (!registry) throw new TypeError('Context injector requires a contributor registry.');
 
     async function build(request = {}, options = {}) {
         const maxTokens = Math.max(0, Number(options.maxTokens ?? request.maxTokens ?? 2000));
-        const requested = options.contributors ?? registry.list();
+        const requested = [...(options.contributors ?? registry.list())];
+        // Retrieve memory after the other contributors so individual facts can fit
+        // around higher-priority material instead of losing the entire block.
+        requested.sort((a, b) => Number(a === 'memory') - Number(b === 'memory'));
+        let recall = [];
         const produced = [];
         const errors = [];
 
@@ -23,8 +27,26 @@ export function createContextInjector({ registry, logger } = {}) {
             }
 
             try {
-                const output = await contributor.contribute(request, options);
-                produced.push(...normalizeOutput(output));
+                let settings = options;
+                if (name === 'memory') {
+                    let remainingTokens = maxTokens;
+                    for (const item of produced.slice().sort(compare)) {
+                        if (item.required || (item.priority > (options.priority ?? 70) && item.estimatedTokens <= remainingTokens)) {
+                            remainingTokens = Math.max(0, remainingTokens - item.estimatedTokens);
+                        }
+                    }
+                    settings = { ...options, remainingTokens, recordRecall: rows => { recall = rows; } };
+                }
+                const output = await contributor.contribute(request, settings);
+                for (const item of normalizeOutput(output)) {
+                    let tokens;
+                    if (countTokens) {
+                        try { tokens = await countTokens(item.content); }
+                        catch (error) { logger?.debug('Using token estimate.', error); }
+                    }
+                    produced.push(Number.isFinite(tokens) && tokens > 0
+                        ? Object.freeze({ ...item, estimatedTokens: Math.ceil(tokens) }) : item);
+                }
             } catch (error) {
                 errors.push({ contributor: name, error });
                 logger?.error('Context contributor failed.', { contributor: name, error });
@@ -32,11 +54,12 @@ export function createContextInjector({ registry, logger } = {}) {
             }
         }
 
-        produced.sort((a, b) => {
+        function compare(a, b) {
             if (a.required !== b.required) return a.required ? -1 : 1;
             if (a.priority !== b.priority) return b.priority - a.priority;
             return a.id.localeCompare(b.id);
-        });
+        }
+        produced.sort(compare);
 
         const selected = [];
         const omitted = [];
@@ -59,7 +82,13 @@ export function createContextInjector({ registry, logger } = {}) {
                 return groups;
             }, {});
 
+        if (!selected.some(item => item.id === 'memory:retrieved')) {
+            const reason = errors.some(item => item.contributor === 'memory') ? 'retrieval-error' : 'token-budget';
+            for (const item of recall) item.omissionReason ??= reason;
+        }
         return Object.freeze({
+            chatId: request.chatId,
+            recall,
             selected,
             omitted,
             errors,

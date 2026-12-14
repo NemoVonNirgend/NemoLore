@@ -49,9 +49,10 @@ export function createMemoryStore({ sourceLedger, logger, recordOptions } = {}) 
         const record = createMemoryRecord(input, recordOptions);
         if (records.has(record.id)) throw new Error(`Memory already exists: ${record.id}`);
 
+        // The ledger validates the entire replacement before publishing any links.
+        if (record.sourceIds.length) sourceLedger?.link(record.id, record.sourceIds);
         records.set(record.id, record);
         indexRecord(record);
-        if (record.sourceIds.length) sourceLedger?.link(record.id, record.sourceIds);
         logger?.debug('Stored memory record.', { id: record.id, type: record.type });
         if (!silent) emit('saved', record);
         return record;
@@ -62,11 +63,11 @@ export function createMemoryStore({ sourceLedger, logger, recordOptions } = {}) 
         if (!existing) throw new Error(`Unknown memory: ${id}`);
 
         const revised = reviseMemoryRecord(existing, patch, recordOptions);
+        if (revised.sourceIds.length) sourceLedger?.link(id, revised.sourceIds);
+        else sourceLedger?.unlink(id);
         unindexRecord(existing);
         records.set(id, revised);
         indexRecord(revised);
-        sourceLedger?.unlink(id);
-        if (revised.sourceIds.length) sourceLedger?.link(id, revised.sourceIds);
         if (!silent) emit('updated', revised);
         return revised;
     }

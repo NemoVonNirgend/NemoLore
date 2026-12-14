@@ -1,8 +1,8 @@
 export function createContextExclusionPolicy({ settings, logger } = {}) {
-    function selectVisibleRange({ chatLength = 0, summaryAvailable = false } = {}) {
+    function selectVisibleRange({ chatLength = 0, summaryAvailable = false, covered = chatLength } = {}) {
         const runningMemorySize = Math.max(1, Number(settings?.runningMemorySize ?? 50));
         const enabled = Boolean(settings?.hideMessagesWhenThreshold && summaryAvailable);
-        const startIndex = enabled ? Math.max(0, chatLength - runningMemorySize) : 0;
+        const startIndex = enabled ? Math.min(covered, Math.max(0, chatLength - runningMemorySize)) : 0;
 
         return Object.freeze({
             enabled,
@@ -18,6 +18,7 @@ export function createContextExclusionPolicy({ settings, logger } = {}) {
         const decision = selectVisibleRange({
             chatLength: chat.length,
             summaryAvailable: options.summaryAvailable,
+            covered: options.covered,
         });
 
         const visible = chat.slice(decision.startIndex);

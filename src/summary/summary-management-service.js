@@ -36,8 +36,8 @@ export function createSummaryManagementService({ store, summary, settings, saveS
         const result = await summary.summarize({
             chatId,
             provider,
-            messages: selected,
-            sourceRange,
+            messages: messages ?? selected.map((message, index) => ({ ...message, index })),
+            sourceRange: sourceRange ?? (!messages && selected.length ? { start: 0, end: selected.length - 1 } : null),
             previousSummary: store.get(chatId)?.text ?? '',
             metadata: { manualRegeneration: true },
         });

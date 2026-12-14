@@ -9,6 +9,7 @@ const DEFAULT_SLOTS = Object.freeze({
 
 export function createSillyTavernContextBridge({
     injector,
+    getChatId,
     promptAdapter,
     slotConfig = {},
     logger,
@@ -26,12 +27,16 @@ export function createSillyTavernContextBridge({
     ));
 
     let lastPackage = null;
+    let revision = 0;
+    let windowInfo = null;
 
     function syncPackage(contextPackage) {
+        revision += 1;
         for (const [position, slot] of Object.entries(slots)) {
             const content = contextPackage.byPosition?.[position] ?? '';
             promptAdapter.write(slot.id, content, slot);
         }
+        windowInfo = null;
         lastPackage = contextPackage;
         logger?.debug('Synchronized context package with SillyTavern.', {
             selected: contextPackage.selected?.length ?? 0,
@@ -41,13 +46,33 @@ export function createSillyTavernContextBridge({
     }
 
     async function refresh(request = {}, options = {}) {
-        const contextPackage = await injector.inject(request, options);
-        return syncPackage(contextPackage);
+        const current = () => !getChatId || String(getChatId() ?? 'unknown-chat') === String(request.chatId);
+        // A delayed request factory from another chat must not supersede the live refresh.
+        if (!current()) return null;
+        const ticket = ++revision;
+        try {
+            const contextPackage = await injector.inject(request, options);
+            if (ticket !== revision) return null;
+            if (!current()) {
+                clear();
+                return null;
+            }
+            return syncPackage(contextPackage);
+        } catch (error) {
+            if (ticket !== revision) return null;
+            clear();
+            throw error;
+        }
     }
 
     function clear() {
-        for (const slot of Object.values(slots)) promptAdapter.clear(slot.id, slot);
+        revision += 1;
+        windowInfo = null;
         lastPackage = null;
+        for (const slot of Object.values(slots)) {
+            try { promptAdapter.clear(slot.id, slot); }
+            catch (error) { logger?.error('Unable to clear NemoLore prompt slot.', { id: slot.id, error }); }
+        }
     }
 
     function inspect() {
@@ -59,6 +84,10 @@ export function createSillyTavernContextBridge({
         syncPackage,
         clear,
         inspect,
+        recordWindow(pkg, info) {
+            if (pkg && pkg === lastPackage) windowInfo = Object.freeze(info);
+        },
+        inspectWindow: () => windowInfo,
         slots,
     });
 }

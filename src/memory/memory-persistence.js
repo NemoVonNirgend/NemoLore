@@ -33,42 +33,45 @@ export function createMemoryPersistence({
         return metadata.nemolore.memory;
     }
 
+    let writes = Promise.resolve();
+
     async function persist(chatId = activeChatId) {
-        if (!chatId) return null;
+        if (!chatId || chatId !== activeChatId) return null;
+        // Capture owner and records together, even when a previous write is still pending.
         const target = container();
         const records = store.exportRecords();
-        const referencedSourceIds = new Set(records.flatMap(record => record.sourceIds ?? []));
-        target.schemaVersion = SCHEMA_VERSION;
-        target.chatId = String(chatId);
-        target.updatedAt = clock.now();
-        target.records = records;
-        target.sources = sourceLedger
-            ? sourceLedger.list().filter(source => referencedSourceIds.has(source.id))
-            : [];
-        await saveMetadata();
-        logger?.debug('Persisted NemoLore memory.', { chatId, count: target.records.length });
-        return structuredClone(target);
+        const referenced = new Set(records.flatMap(record => record.sourceIds ?? []));
+        const snapshot = {
+            schemaVersion: SCHEMA_VERSION,
+            chatId: String(chatId),
+            updatedAt: clock.now(),
+            records,
+            sources: sourceLedger?.list().filter(source => referenced.has(source.id)) ?? [],
+        };
+        const write = writes.then(async () => {
+            Object.assign(target, snapshot);
+            await saveMetadata();
+            logger?.debug('Persisted NemoLore memory.', { chatId, count: records.length });
+            return structuredClone(snapshot);
+        });
+        writes = write.catch(() => {});
+        return write;
     }
 
-    async function runScheduled(chatId = activeChatId) {
+    function runScheduled(chatId = activeChatId) {
         clearTimeout(timer);
         timer = null;
-        try {
-            const result = await persist(chatId);
-            resolvePending?.(result);
-            return result;
-        } catch (error) {
-            rejectPending?.(error);
-            throw error;
-        } finally {
-            pending = null;
-            resolvePending = null;
-            rejectPending = null;
-        }
+        // Detach this batch before any asynchronous work can schedule another edit.
+        const resolve = resolvePending;
+        const reject = rejectPending;
+        pending = resolvePending = rejectPending = null;
+        const write = persist(chatId);
+        if (resolve) void write.then(resolve, reject);
+        return write;
     }
 
     function schedule(chatId = activeChatId) {
-        if (!chatId) return Promise.resolve(null);
+        if (!chatId || chatId !== activeChatId) return Promise.resolve(null);
         if (!pending) {
             pending = new Promise((resolve, reject) => {
                 resolvePending = resolve;
@@ -89,6 +92,8 @@ export function createMemoryPersistence({
     }
 
     function load(chatId) {
+        // Drain an edit made during a switch before the store changes owners.
+        if (pending) void runScheduled().catch(error => logger?.error('Memory save before load failed.', error));
         activeChatId = chatId ? String(chatId) : null;
         activeMetadata = currentMetadata();
         const metadata = activeMetadata;
@@ -127,13 +132,20 @@ export function createMemoryPersistence({
         return persist();
     }
 
-    function start(chatId) {
-        activeChatId = chatId ? String(chatId) : activeChatId;
-        if (!unsubscribe) unsubscribe = store.subscribe(() => { void schedule(); });
-        return load(activeChatId);
+    async function drain() {
+        // A same-chat reload must not reimport old metadata while a save is pending.
+        do {
+            if (pending) await runScheduled();
+            else await writes;
+        } while (pending);
     }
 
-    function stop() {
+    function start(chatId) {
+        if (!unsubscribe) unsubscribe = store.subscribe(() => { void schedule(); });
+        return load(chatId ?? activeChatId);
+    }
+
+    function stop({ deactivate = false } = {}) {
         unsubscribe?.();
         unsubscribe = null;
         clearTimeout(timer);
@@ -143,6 +155,7 @@ export function createMemoryPersistence({
         resolvePending = null;
         rejectPending = null;
         activeMetadata = null;
+        if (deactivate) activeChatId = null;
     }
 
     return Object.freeze({
@@ -152,6 +165,7 @@ export function createMemoryPersistence({
         persist,
         schedule,
         flush,
+        drain,
         get activeChatId() { return activeChatId; },
         schemaVersion: SCHEMA_VERSION,
     });

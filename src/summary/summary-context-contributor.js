@@ -46,6 +46,7 @@ export function createSummaryContextContributor({
                 estimatedTokens: Math.ceil(resolved.text.length / 4) + 8,
                 metadata: {
                     summarySource: resolved.source,
+                    coveredThrough: resolved.record?.metadata?.coveredThrough ?? -1,
                     summaryUpdatedAt: resolved.record?.updatedAt ?? null,
                     sourceMessageIds: resolved.record?.sourceMessageIds ?? [],
                     precedence: 'modular-only',

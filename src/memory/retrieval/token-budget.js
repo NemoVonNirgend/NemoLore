@@ -1,18 +1,23 @@
+import { createContextComposer } from './context-composer.js';
+
 function defaultEstimate(text) {
     return Math.ceil(String(text ?? '').length / 4);
 }
 
 export function createTokenBudget({ estimateTokens = defaultEstimate } = {}) {
-    function allocate(scoredRecords, { maxTokens = 1200, reserveTokens = 0 } = {}) {
+    const defaultComposer = createContextComposer();
+    function allocate(scoredRecords, { maxTokens = 1200, reserveTokens = 0, heading, composer = defaultComposer } = {}) {
         const available = Math.max(0, maxTokens - reserveTokens);
         const selected = [];
         const omitted = [];
         let usedTokens = 0;
 
         for (const candidate of scoredRecords) {
-            const text = candidate.record.content || JSON.stringify(candidate.record.data ?? {});
-            const estimatedTokens = Math.max(1, estimateTokens(text));
-            if (usedTokens + estimatedTokens <= available) {
+            // Charge for group headings once, plus each title, bullet and separator.
+            const { text } = composer.compose([...selected, candidate], { heading });
+            const total = Math.max(1, estimateTokens(text));
+            const estimatedTokens = total - usedTokens;
+            if (total <= available) {
                 selected.push({ ...candidate, estimatedTokens });
                 usedTokens += estimatedTokens;
             } else {

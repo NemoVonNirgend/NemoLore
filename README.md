@@ -76,7 +76,13 @@ Deleting, editing, or swiping a turn invalidates affected memories and summaries
 
 Before foreground generation, NemoLore composes accepted preferences, the active modular summary, and relevant memory into the configured extension-prompt position. The inspector shows selected and omitted contributions and token use.
 
-When a modular summary exists and the active profile enables message hiding, only messages outside the profile's recent window are excluded. This exclusion belongs to the modular summary policy; no legacy interceptor is invoked.
+Message hiding requires the current chat's summary to be included in this generation. Only a continuous run of covered messages from the beginning of the chat can be hidden, and the recent window stays visible. If a summary is disabled, omitted, or has no verified coverage, NemoLore leaves history visible. Older summaries can still be injected. Regenerating from the full chat can establish coverage again.
+
+### Why did NemoLore remember this?
+
+After generating a reply, open **NemoLore Inspector** from the extension drawer. Expand a fact under **Why did NemoLore remember this?** to see its content, linked messages (numbered from 1), and which signals contributed to its rank. The score ranks candidates within this retrieval. It is not a probability. Duplicate rows identify the overlapping memory. Over-budget rows include facts excluded individually and facts in a block that did not fit the final prompt budget.
+
+The inspector also shows the verified summary range and which messages NemoLore excluded. **Refresh** updates the view to the latest generation. Switching chats clears the previous generation's details. Token accounting includes memory headings and titles and uses SillyTavern's token counter when available, with an estimate as a fallback.
 
 ## Managers
 
@@ -131,3 +137,7 @@ More detail is available in [Troubleshooting](docs/TROUBLESHOOTING.md), [Configu
 Nemo Rewrite 0.1.2 can opt in to sharing future edit notes. Open **NemoLore Story Profile → Rewrite notes** to review or remove them. Up to 50 notes of 2,000 characters each are saved in chat metadata and may accompany chat exports. Notes stay out of prompts unless you choose **Approve for all chats** and enable reviewed preference injection. Approval saves a separate global preference with edit evidence. **Disable preference** stops its injection across chats. Removing a chat note leaves that separate copy intact. Disabling sharing stops future copies. Rewrite maintains its own separate local history.
 
 Current and saved SillyTavern connections enable thinking for GLM-5.3 and GLM-5.4. For Low, High or Maximum effort use the official Z.ai Custom endpoint and SillyTavern's Reasoning Effort setting. Native Z.ai uses provider defaults.
+
+### Helper history limits
+
+The runtime retains up to 128 recent completed jobs. Completed chat jobs keep compact identifiers, status and result counts. Inspector events omit chat payloads. Up to 2,048 older successful jobs keep only compact replay keys and source identity for deduplication and invalidation. Re-enqueuing an archived key returns an archived record without the original text or result. An expired key can run again. These limits affect in-memory job history only.

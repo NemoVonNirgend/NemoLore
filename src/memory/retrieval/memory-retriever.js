@@ -25,7 +25,7 @@ export function createMemoryRetriever({ selector, scorer, redundancy, budget, co
         const candidateLimit = Math.max(1, Number(options.candidateLimit ?? scored.length ?? 1));
         const limited = scored.slice(0, candidateLimit);
         const deduplicated = redundancy.filter(limited);
-        const allocation = budget.allocate(deduplicated.accepted, options);
+        const allocation = budget.allocate(deduplicated.accepted, { ...options, composer });
         const context = composer.compose(allocation.selected, {
             heading: options.heading,
             includeMetadata: options.includeMetadata,

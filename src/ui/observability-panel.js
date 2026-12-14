@@ -9,6 +9,62 @@ function addDefinition(list, label, value) {
     list.append(makeElement('dt', '', label), makeElement('dd', '', value));
 }
 
+const factors = {
+    lexical: 'word match', entity: 'character match', tag: 'tag match', semantic: 'semantic match',
+    importance: 'importance', confidence: 'confidence', recency: 'recency', type: 'memory type',
+    unresolved: 'open thread', contradictionPenalty: 'needs review',
+};
+
+function explainRecall(context) {
+    const section = makeElement('section', 'nemolore-inspector-section');
+    section.append(makeElement('h3', '', 'Why did NemoLore remember this?'));
+    const window = context.window;
+    const hidden = window?.canMark ? window.hidden : 0;
+    const range = count => count === 1 ? 'message 1' : `messages 1–${count}`;
+    if (window) {
+        const coverage = window.covered ? `Summary covers ${range(window.covered)}.` : 'No verified summary coverage.';
+        const replaced = hidden ? `Replaced ${range(hidden)}.` : 'No messages hidden by NemoLore.';
+        section.append(makeElement('p', '', `${coverage} ${replaced}`));
+    }
+    const rows = context.recall ?? [];
+    const included = rows.filter(row => !row.omissionReason).length;
+    section.append(makeElement('p', '', rows.length
+        ? `${included} included · ${rows.length - included} omitted · Expand a fact for its sources and ranking.`
+        : 'No ranked memories for this generation.'));
+    for (const row of rows) {
+        const reason = {
+            'token-budget': 'Over budget',
+            redundant: 'Duplicate',
+            'retrieval-error': 'Retrieval failed',
+        }[row.omissionReason] ?? row.omissionReason;
+        const details = makeElement('details', 'nemolore-recall');
+        const summary = makeElement('summary');
+        const status = makeElement('span', reason ? 'nemolore-inspector-omitted' : 'nemolore-included', reason ?? 'Included');
+        const label = row.title || row.content || row.id;
+        summary.append(status, document.createTextNode(' ' + (label.length > 90 ? label.slice(0, 89) + '…' : label)));
+        details.append(summary);
+        if (row.content) details.append(makeElement('p', '', row.content));
+        if (row.redundantWith) {
+            const match = rows.find(item => item.id === row.redundantWith);
+            details.append(makeElement('p', '', 'Similar to ' + (match?.title || match?.content || row.redundantWith)));
+        }
+        const sources = row.sources.map(source => {
+            const turn = Number.isInteger(source.messageIndex) ? `Message ${source.messageIndex + 1}` : `ID ${source.messageId}`;
+            return source.role ? `${turn} (${source.role})` : turn;
+        });
+        details.append(makeElement('p', 'nemolore-sources', sources.join(' · ') || 'No linked source messages.'));
+        const weights = Object.entries(row.components ?? {}).filter(([, value]) => Number.isFinite(value) && value !== 0)
+            .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))
+            .map(([key, value]) => key === 'aging' ? `aging ×${(1 + value).toFixed(2)}`
+                : `${factors[key] ?? key} ${value > 0 ? '+' : ''}${value.toFixed(2)}`);
+        if (Number.isFinite(row.score)) {
+            details.append(makeElement('p', 'nemolore-ranking', [`Score ${row.score.toFixed(2)}`, ...weights].join(' · ')));
+        }
+        section.append(details);
+    }
+    return section;
+}
+
 export function createObservabilityPanel({ observability, logger } = {}) {
     if (!observability?.snapshot) throw new TypeError('Observability panel requires an observability service.');
     let root = null;
@@ -21,7 +77,9 @@ export function createObservabilityPanel({ observability, logger } = {}) {
         const header = makeElement('header', 'nemolore-inspector-header');
         const closeButton = makeElement('button', 'menu_button', 'Close');
         closeButton.addEventListener('click', close);
-        header.append(makeElement('h2', '', 'NemoLore Inspector'), closeButton);
+        const refresh = makeElement('button', 'menu_button', 'Refresh');
+        refresh.addEventListener('click', render);
+        header.append(makeElement('h2', '', 'NemoLore Inspector'), refresh, closeButton);
         root.append(header);
 
         const overview = makeElement('dl', 'nemolore-inspector-overview');
@@ -88,6 +146,7 @@ export function createObservabilityPanel({ observability, logger } = {}) {
         }
         if (!(data.context?.selected?.length || data.context?.omitted?.length)) contributions.append(makeElement('p', '', 'No context package has been built yet.'));
         root.append(contributions);
+        if (data.context) root.append(explainRecall(data.context));
 
         const jobs = makeElement('section', 'nemolore-inspector-section');
         jobs.append(makeElement('h3', '', 'Helper Jobs'));

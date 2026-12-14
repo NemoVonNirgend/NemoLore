@@ -40,15 +40,17 @@ export function createObservabilityService({
     }
 
     const unsubscribeHelper = helperRuntime?.subscribe?.((event, job) => {
-        emit({ type: 'helper-job', event, job });
-    }) ?? null;
+        const { id, agent, status, chatId, createdAt, startedAt, completedAt } = job;
+        emit({ type: 'helper-job', event, job: { id, agent, status, chatId, createdAt, startedAt, completedAt } });
+    }, { compact: true }) ?? null;
     const unsubscribeMemory = memoryStore?.subscribe?.((event, record) => {
         emit({ type: 'memory-store', event, recordId: record?.id, memoryType: record?.type });
     }) ?? null;
 
     function snapshot(chatId = getChatId?.()) {
-        const context = contextBridge?.inspect?.() ?? null;
-        const jobs = helperRuntime?.list?.() ?? [];
+        const pkg = contextBridge?.inspect?.();
+        const context = pkg?.chatId != null && String(pkg.chatId) !== String(chatId) ? null : pkg;
+        const jobs = helperRuntime?.describeJobs?.() ?? helperRuntime?.list?.() ?? [];
         const memories = memoryStore?.list?.() ?? [];
         const summary = chatId ? summaryStore?.get?.(chatId) ?? null : null;
         const hostCapabilities = hostInterop?.snapshot?.() ?? null;
@@ -66,6 +68,8 @@ export function createObservabilityService({
             capturedAt: new Date().toISOString(),
             chatId: chatId ? String(chatId) : null,
             context: context ? {
+                window: contextBridge?.inspectWindow?.() ?? null,
+                recall: safeClone(context.recall ?? []),
                 usedTokens: context.usedTokens ?? 0,
                 maxTokens: context.maxTokens ?? 0,
                 selectedCount: context.selected?.length ?? 0,
@@ -95,8 +99,6 @@ export function createObservabilityService({
                 byStatus: countBy(jobs, item => item.status),
                 jobs: safeClone(jobs),
             },
-            host,
-            ownership: safeClone(ownership?.snapshot?.() ?? null),
             recentEvents: safeClone(history),
         });
     }
@@ -114,7 +116,6 @@ export function createObservabilityService({
             `Summary: ${data.summary?.text ? 'available' : 'none'}`,
             `Lorebook: ${data.lorebook ?? 'none'}`,
             `Helpers: ${data.helpers.runtime?.running ?? 0} running, ${data.helpers.runtime?.queued ?? 0} queued`,
-            `NemoTavern host: ${data.host ? 'available' : 'not detected'}`,
         ];
         return lines.join('\n');
     }

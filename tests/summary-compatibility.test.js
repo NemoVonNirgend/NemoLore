@@ -50,7 +50,7 @@ test('context exclusion retains only the running window when a summary exists', 
     assert.equal(result.hiddenCount, 2);
 });
 
-test('context exclusion interceptor always uses the modular policy', async () => {
+test('stored summaries alone cannot exclude messages in either compatibility mode', async () => {
     const seen = [];
     const next = async chat => { seen.push(chat); return 'ok'; };
     const policy = createContextExclusionPolicy({ settings: { hideMessagesWhenThreshold: true, runningMemorySize: 2 } });
@@ -59,8 +59,8 @@ test('context exclusion interceptor always uses the modular policy', async () =>
     const legacy = createSillyTavernContextExclusionInterceptor({ policy, summaryStore, getChatId: () => 'chat', compatibility: { mode: () => 'legacy' }, next });
     await modular([1, 2, 3, 4]);
     await legacy([1, 2, 3, 4]);
-    assert.deepEqual(seen[0], [3, 4]);
-    assert.deepEqual(seen[1], [3, 4]);
+    assert.deepEqual(seen[0], [1, 2, 3, 4]);
+    assert.deepEqual(seen[1], [1, 2, 3, 4]);
 });
 
 test('modular interceptor marks hidden host messages without calling legacy code', async () => {
@@ -73,7 +73,10 @@ test('modular interceptor marks hidden host messages without calling legacy code
         getContext: () => ({ symbols: { ignore: 'IGNORE' } }),
         next: () => { called = true; },
     });
-    await intercept(chat);
+    await intercept(chat, 4096, undefined, 'normal', {
+        selected: [{ id: 'summary:chat', content: '## Conversation Summary\n\nsummary',
+            metadata: { summaryUpdatedAt: null, coveredThrough: 1 } }],
+    });
     assert.equal(chat[0].extra.IGNORE, true);
     assert.equal(chat[1].extra.IGNORE, true);
     assert.equal(chat[2].extra.IGNORE, undefined);
